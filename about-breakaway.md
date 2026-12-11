@@ -76,7 +76,7 @@ Project OnChain is a separate project. It publishes smart-contract templates tha
 
 - https://raw.githubusercontent.com/CycloneJedi/breakaway-for-agents/main/breakaway.manifest.json (the same facts as JSON)
 - https://raw.githubusercontent.com/CycloneJedi/breakaway-for-agents/main/llms.txt
-- https://breakawaymars.com/llms.txt, https://breakawaymars.com/agents.md and https://breakawaymars.com/agents/ are live only after the site update ships. Until then the files in this repository are the current ones.
+- https://breakawaymars.com/llms.txt, https://breakawaymars.com/agents/index.md and https://breakawaymars.com/agents/ are live only after the site update ships. Until then the files in this repository are the current ones.
 
 ## Corrections
 

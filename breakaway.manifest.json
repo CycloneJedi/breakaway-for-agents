@@ -97,7 +97,7 @@
     "site": "https://breakawaymars.com/",
     "agentsPage": "https://breakawaymars.com/agents/",
     "llmsTxt": "https://breakawaymars.com/llms.txt",
-    "agentsMarkdown": "https://breakawaymars.com/agents.md",
+    "agentsMarkdown": "https://breakawaymars.com/agents/index.md",
     "siteFilesNote": "The breakawaymars.com agent files are live only after the site update ships. Until then the copies in this repository are the current ones."
   },
   "separateProjects": [

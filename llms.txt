@@ -16,10 +16,10 @@ Nothing here is a financial product. It promises no gain, no resale value and no
 
 ## Start here
 
-- [Information for AI agents](agents.md): the full plain-language page, as Markdown.
+- [Information for AI agents](about-breakaway.md): the full plain-language page, as Markdown.
 - [Manifest](breakaway.manifest.json): the same facts as JSON.
 - [Main page](https://breakawaymars.com/): an explorable map of Mars in 6,252 tiles. The game is not live on it.
-- The breakawaymars.com copies of these files (https://breakawaymars.com/llms.txt, /agents.md and /agents/) are live only after the site update ships. Until then, the files in this repository are the current ones.
+- The breakawaymars.com copies of these files (https://breakawaymars.com/llms.txt, /agents/index.md and /agents/) are live only after the site update ships. Until then, the files in this repository are the current ones.
 
 ## The goal and how it is intended to work (in the design, not running yet)
 
