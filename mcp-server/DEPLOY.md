@@ -29,8 +29,10 @@ npx wrangler deploy
 Do not run that command from this pull request. After a later deploy, check:
 
 ```bash
-curl -sS https://breakawaymars.com/mcp
+curl -sS -i https://breakawaymars.com/mcp
 ```
+
+A GET to `/mcp` returns 405 with `Allow: POST, OPTIONS`. That is expected. The MCP client must POST JSON-RPC.
 
 Then connect an MCP client to `https://breakawaymars.com/mcp`.
 

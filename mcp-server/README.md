@@ -48,3 +48,4 @@ See [DEPLOY.md](DEPLOY.md). This repository does not deploy the Worker.
 - JSON-RPC batches are capped at 8 calls. Request bodies are capped at 64 KB.
 - RPC calls send an honest User-Agent.
 - User-chosen strings are returned as labeled data.
+- A live read of the demo geometry shows `distancesSealed` is false. Region hops come from neighbor walks on the sealed geometry until a later deploy seals the distance tables.

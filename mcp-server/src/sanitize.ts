@@ -1,5 +1,5 @@
 const STRIP =
-  /[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/g;
+  /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/g;
 
 export type UntrustedText = {
   field: string;
@@ -10,7 +10,7 @@ export type UntrustedText = {
 };
 
 export function clipUntrusted(value: string, max = 256): string {
-  return value.replace(STRIP, "").slice(0, max);
+  return Array.from(value.replace(STRIP, "")).slice(0, max).join("");
 }
 
 export function untrustedText(field: string, value: string | null | undefined): UntrustedText {

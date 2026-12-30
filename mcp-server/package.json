@@ -2,6 +2,7 @@
   "name": "breakaway-mcp",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Read-only MCP server for the Breakaway Mars tile registry on Base Sepolia.",
   "type": "module",
   "scripts": {

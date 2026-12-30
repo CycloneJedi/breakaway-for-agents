@@ -4,10 +4,14 @@ import {
   EXPECTED_CHAIN_ID,
   MAX_JSONRPC_BATCH,
   MAX_UPSTREAM_CALLS,
+  MULTICALL3,
   RPC_TIMEOUT_MS,
   USER_AGENT,
 } from "./constants";
 import { TtlCache } from "./cache";
+import { decodeAggregate3, encodeAggregate3 } from "./multicall";
+
+const MULTICALL_CHUNK = 40;
 
 export type RpcTransport = (url: string, body: unknown) => Promise<unknown>;
 
@@ -90,8 +94,26 @@ export class ReadOnlyRpc {
   }
 
   async ethCallMany(calls: Array<{ to: string; data: string }>): Promise<string[]> {
-    const results = await this.batch(calls.map((c) => ({ method: "eth_call", params: [{ to: c.to, data: c.data }, "latest"] })));
-    return results.map((r) => String(r ?? "0x"));
+    if (calls.length === 0) return [];
+    if (calls.length === 1) return [await this.ethCall(calls[0].to, calls[0].data)];
+    try {
+      return await this.multicall(calls);
+    } catch (err) {
+      if (err instanceof Error && /budget/.test(err.message)) throw err;
+      const results = await this.batch(calls.map((c) => ({ method: "eth_call", params: [{ to: c.to, data: c.data }, "latest"] })));
+      return results.map((r) => String(r ?? "0x"));
+    }
+  }
+
+  private async multicall(calls: Array<{ to: string; data: string }>): Promise<string[]> {
+    const out: string[] = [];
+    for (let start = 0; start < calls.length; start += MULTICALL_CHUNK) {
+      const slice = calls.slice(start, start + MULTICALL_CHUNK);
+      const data = encodeAggregate3(slice);
+      const raw = await this.ethCall(MULTICALL3, data);
+      out.push(...decodeAggregate3(raw));
+    }
+    return out;
   }
 
   async head(): Promise<ChainHead> {
@@ -158,11 +180,11 @@ export class ReadOnlyRpc {
   }
 
   private async post(payload: unknown): Promise<unknown> {
-    this.charge(1);
     await this.acquire();
     try {
       let lastError: Error | undefined;
       for (let attempt = 0; attempt < 5; attempt++) {
+        this.charge(1);
         try {
           const body = await this.postOnce(payload);
           const err = rpcErrorMessage(body);
@@ -173,6 +195,7 @@ export class ReadOnlyRpc {
           return body;
         } catch (err) {
           lastError = err instanceof Error ? err : new Error("Upstream read failed");
+          if (/budget/.test(lastError.message)) throw lastError;
           if (attempt < 4 && /HTTP 429|HTTP 503|limit|timeout|aborted/i.test(lastError.message)) {
             await sleep(250 * 2 ** attempt);
             continue;

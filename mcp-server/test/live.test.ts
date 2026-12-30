@@ -60,7 +60,11 @@ describe.skipIf(!live)("live Base Sepolia smoke", () => {
     expect(tile60.state).toBe("Registered");
     expect(tile60.holder).toBeTruthy();
 
-    const found = await callTool("find_tiles", { neighborOf: 60, maxHops: 1, limit: 10 });
+    const far = await callTool("get_tile", { tileId: 6000 });
+    expect(far.ok).toBe(true);
+    expect(far.tileId).toBe(6000);
+
+    const found = await callTool("find_tiles", { neighborOf: 60, maxHops: 8, limit: 10 });
     expect(found.ok).toBe(true);
     expect(Array.isArray(found.tiles)).toBe(true);
 
@@ -82,6 +86,7 @@ describe.skipIf(!live)("live Base Sepolia smoke", () => {
     const status = await callTool("get_protocol_status");
     expect(status.chainId).toBe(84532);
     expect(status.readOnly).toBe(true);
+    expect(status.distancesSealed).toBe(false);
     expect((status.contracts as { TileRegistry: string }).TileRegistry.toLowerCase()).toBe(
       "0xe72019d2fdfef899c11601b52ce26873ae665de1",
     );

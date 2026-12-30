@@ -18,10 +18,6 @@ export type Env = {
 
 const cache = new TtlCache(CACHE_TTL_MS);
 const limiter = new RateLimiter(RATE_LIMIT_WINDOW_MS, RATE_LIMIT_MAX);
-let sharedReader: RegistryReader | undefined;
-let sharedRpc: ReadOnlyRpc | undefined;
-let sharedRpcUrl: string | undefined;
-
 function corsHeaders(): HeadersInit {
   return {
     "access-control-allow-origin": "*",
@@ -35,14 +31,37 @@ function clientKey(req: Request): string {
   return req.headers.get("cf-connecting-ip") || "local";
 }
 
-function readerFromEnv(env: Env): { reader: RegistryReader; rpc: ReadOnlyRpc } {
+function readerFromEnv(env: Env): RegistryReader {
   const url = ReadOnlyRpc.defaultUrl(env.BREAKAWAY_RPC_URL);
-  if (!sharedReader || !sharedRpc || sharedRpcUrl !== url) {
-    sharedRpcUrl = url;
-    sharedRpc = new ReadOnlyRpc(url, cache);
-    sharedReader = new RegistryReader(sharedRpc);
+  const rpc = new ReadOnlyRpc(url, cache);
+  rpc.beginRequest();
+  return new RegistryReader(rpc);
+}
+
+async function readBody(req: Request): Promise<ArrayBuffer | null> {
+  const declared = req.headers.get("content-length");
+  if (declared && Number(declared) > MAX_BODY_BYTES) return null;
+  if (!req.body) return new ArrayBuffer(0);
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
   }
-  return { reader: sharedReader, rpc: sharedRpc };
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out.buffer;
 }
 
 export async function handleRequest(req: Request, env: Env, injected?: RegistryReader): Promise<Response> {
@@ -67,10 +86,14 @@ export async function handleRequest(req: Request, env: Env, injected?: RegistryR
     return json({ ok: false, error: "Not found" }, 404);
   }
   if (req.method !== "POST") {
-    return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "POST JSON-RPC to /mcp" } }, 405);
+    return json(
+      { jsonrpc: "2.0", id: null, error: { code: -32000, message: "POST JSON-RPC to /mcp" } },
+      405,
+      { Allow: "POST, OPTIONS" },
+    );
   }
-  const raw = await req.arrayBuffer();
-  if (raw.byteLength > MAX_BODY_BYTES) {
+  const raw = await readBody(req);
+  if (raw === null) {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } }, 413);
   }
   let body: unknown;
@@ -84,12 +107,7 @@ export async function handleRequest(req: Request, env: Env, injected?: RegistryR
     return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Rate limit exceeded. Try again shortly." } }, 429);
   }
   try {
-    let reader = injected;
-    if (!reader) {
-      const shared = readerFromEnv(env);
-      shared.rpc.beginRequest();
-      reader = shared.reader;
-    }
+    const reader = injected ?? readerFromEnv(env);
     const result = await handleMcpBody(reader, body);
     if (result === null) return new Response(null, { status: 202, headers: corsHeaders() });
     return json(result, 200);
@@ -98,10 +116,10 @@ export async function handleRequest(req: Request, env: Env, injected?: RegistryR
   }
 }
 
-function json(data: unknown, status: number): Response {
+function json(data: unknown, status: number, extra: HeadersInit = {}): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", ...corsHeaders() },
+    headers: { "content-type": "application/json; charset=utf-8", ...corsHeaders(), ...extra },
   });
 }
 

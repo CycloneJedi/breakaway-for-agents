@@ -63,7 +63,7 @@ export const TOOL_DEFS = [
       type: "object",
       properties: {
         tileId: { type: "integer", minimum: 0, maximum: 6251 },
-        offset: { type: "integer", minimum: 0 },
+        offset: { type: "integer", minimum: 0, maximum: 10000 },
         limit: { type: "integer", minimum: 1, maximum: 50 },
       },
       required: ["tileId"],
@@ -103,6 +103,6 @@ export async function callTool(reader: RegistryReader, name: string, args: Recor
     case "get_protocol_status":
       return reader.getProtocolStatus();
     default:
-      throw new Error("Unknown tool");
+      throw new Error("Unknown tool. This server is read-only and has no write tools.");
   }
 }

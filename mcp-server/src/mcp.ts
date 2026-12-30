@@ -24,6 +24,9 @@ function safeToolError(err: unknown): string {
   ) {
     return message;
   }
+  if (/budget/i.test(message)) return "Upstream call budget exceeded";
+  if (/too large|Batch too large/i.test(message)) return "Request limit exceeded";
+  if (/Rate limit/i.test(message)) return "Rate limit exceeded. Try again shortly.";
   return "Request failed";
 }
 

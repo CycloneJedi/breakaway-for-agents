@@ -39,6 +39,23 @@ export type Envelope = {
   statusNote: string;
 };
 
+export type RegionInfo = {
+  pentagonId: number;
+  hops: number;
+  district: { name: string; chart: string };
+  method: string;
+};
+
+const neighborStore = new Map<number, number[]>();
+const regionStore = new Map<number, RegionInfo>();
+let sealedStore: boolean | undefined;
+
+export function resetGeometryCache(): void {
+  neighborStore.clear();
+  regionStore.clear();
+  sealedStore = undefined;
+}
+
 function envelope(head: ChainHead): Envelope {
   return {
     ok: true,
@@ -56,11 +73,16 @@ function call(selector: string, tileId?: number): string {
   return tileId === undefined ? "0x" + selector : encodeCall(selector, tileId);
 }
 
-export class RegistryReader {
-  private neighbors = new Map<number, number[]>();
-  private regions = new Map<number, Awaited<ReturnType<RegistryReader["regionOf"]>>>();
-  private distancesSealed: boolean | undefined;
+function pentagonRegion(tileId: number): RegionInfo {
+  return {
+    pentagonId: tileId,
+    hops: 0,
+    district: DISTRICTS[tileId],
+    method: "pentagon-seat",
+  };
+}
 
+export class RegistryReader {
   constructor(private rpc: ReadOnlyRpc) {}
 
   async getTile(tileIdRaw: unknown) {
@@ -95,7 +117,7 @@ export class RegistryReader {
       }
     }
     const neighbors = await this.getNeighbors(tileId);
-    const region = await this.cachedRegion(tileId);
+    const region = (await this.regionsMany([tileId])).get(tileId)!;
     const owner = decodeAddress(ownerHex);
     const stateCode = decodeNumber(stateHex);
     const aligned = decodeBool(alignHex, 0);
@@ -158,13 +180,8 @@ export class RegistryReader {
       if (walk.capped) scopeNote += " The walk stopped at the tile visit cap.";
     } else if (regionFilter !== undefined) {
       const walk = await this.tilesWithinHops(regionFilter, maxHops);
-      candidates = walk.tiles;
-      const kept: number[] = [];
-      for (const id of candidates) {
-        const region = await this.cachedRegion(id);
-        if (region.pentagonId === regionFilter) kept.push(id);
-      }
-      candidates = kept;
+      const regions = await this.regionsMany(walk.tiles);
+      candidates = walk.tiles.filter((id) => regions.get(id)?.pentagonId === regionFilter);
       scopeNote = `Tiles whose nearest pentagon is ${regionFilter}, searched out to ${maxHops} hops. Demo hop-distance tables are not sealed, so hops come from neighbor walks.`;
       if (walk.capped) scopeNote += " The walk stopped at the tile visit cap.";
     } else {
@@ -176,26 +193,28 @@ export class RegistryReader {
       candidates = candidates.filter((id) => (PRACTICE_TILE_IDS as readonly number[]).includes(id));
     }
     const unique = [...new Set(candidates)].sort((a, b) => a - b);
-    const stateHexes = await this.rpc.ethCallMany(
-      unique.map((id) => ({ to: CONTRACTS.TileRegistry, data: call(SELECTORS.getTileState, id) })),
-    );
-    const matches = [];
+    const stateHexes = unique.length
+      ? await this.rpc.ethCallMany(unique.map((id) => ({ to: CONTRACTS.TileRegistry, data: call(SELECTORS.getTileState, id) })))
+      : [];
+    const matchedIds: number[] = [];
+    const matchedStates: number[] = [];
     for (let i = 0; i < unique.length; i++) {
-      const tileId = unique[i];
       const stateCode = decodeNumber(stateHexes[i]);
       if (wantState !== undefined && stateCode !== wantState) continue;
-      const region = await this.cachedRegion(tileId);
-      matches.push({
-        tileId,
-        registryLabel: `Tile ${tileId}`,
-        shape: tileId < NUM_PENTAGONS ? "pentagon" : "hexagon",
-        stateCode,
-        state: TILE_STATES[stateCode] ?? `Unknown(${stateCode})`,
-        region,
-        hopFromNeighbor: hopMap ? hopMap.get(tileId) ?? null : null,
-      });
-      if (matches.length >= limit) break;
+      matchedIds.push(unique[i]);
+      matchedStates.push(stateCode);
+      if (matchedIds.length >= limit) break;
     }
+    const regions = await this.regionsMany(matchedIds);
+    const matches = matchedIds.map((tileId, i) => ({
+      tileId,
+      registryLabel: `Tile ${tileId}`,
+      shape: tileId < NUM_PENTAGONS ? "pentagon" : "hexagon",
+      stateCode: matchedStates[i],
+      state: TILE_STATES[matchedStates[i]] ?? `Unknown(${matchedStates[i]})`,
+      region: regions.get(tileId),
+      hopFromNeighbor: hopMap ? hopMap.get(tileId) ?? null : null,
+    }));
     return {
       ...envelope(head),
       filter: { state: stateFilter ?? null, region: regionFilter ?? null, neighborOf: neighborOf ?? null, maxHops, practiceOnly, limit },
@@ -266,13 +285,53 @@ export class RegistryReader {
   async listOpenAuctions() {
     const head = await this.rpc.head();
     const ids = [...PRACTICE_TILE_IDS];
-    const activeHexes = await this.rpc.ethCallMany(
-      ids.map((id) => ({ to: CONTRACTS.DemoAuction, data: call(SELECTORS.isAuctionActive, id) })),
-    );
+    const [reserveHex, incrHex, , , , ...activeHexes] = await this.rpc.ethCallMany([
+      { to: CONTRACTS.DemoAuction, data: call(SELECTORS.demoReserve) },
+      { to: CONTRACTS.DemoAuction, data: call(SELECTORS.minIncrement) },
+      { to: CONTRACTS.DemoAuction, data: call(SELECTORS.auctionDuration) },
+      { to: CONTRACTS.DemoAuction, data: call(SELECTORS.antiSnipeWindow) },
+      { to: CONTRACTS.DemoAuction, data: call(SELECTORS.pauseEnds) },
+      ...ids.map((id) => ({ to: CONTRACTS.DemoAuction, data: call(SELECTORS.isAuctionActive, id) })),
+    ]);
     const openIds = ids.filter((_, i) => decodeBool(activeHexes[i]));
     const auctions = [];
-    for (const tileId of openIds) {
-      auctions.push(await this.getAuction(tileId));
+    if (openIds.length) {
+      const rows = await this.rpc.ethCallMany(
+        openIds.flatMap((id) => [
+          { to: CONTRACTS.DemoAuction, data: call(SELECTORS.getAuction, id) },
+          { to: CONTRACTS.DemoAuction, data: call(SELECTORS.auctions, id) },
+          { to: CONTRACTS.TileRegistry, data: call(SELECTORS.getTileState, id) },
+        ]),
+      );
+      const demoReserve = decodeUint(reserveHex);
+      const minIncrement = decodeUint(incrHex);
+      const highBids = openIds.map((_, i) => decodeUint(rows[i * 3], 2));
+      const raiseHexes = await this.rpc.ethCallMany(
+        highBids.map((highBid) => ({ to: CONTRACTS.DemoAuction, data: encodeCall(SELECTORS.minRaise, highBid) })),
+      );
+      for (let i = 0; i < openIds.length; i++) {
+        const tileId = openIds[i];
+        const auctionHex = rows[i * 3];
+        const fullHex = rows[i * 3 + 1];
+        const endTime = decodeNumber(auctionHex, 0);
+        const highestBidder = decodeAddress(auctionHex, 1);
+        const highBid = highBids[i];
+        const reserveFromAuction = decodeUint(auctionHex, 3);
+        const reserve = reserveFromAuction === 0n ? demoReserve : reserveFromAuction;
+        const minRaise = decodeUint(raiseHexes[i]);
+        const minNextBid = highBid === 0n ? reserve : highBid + (minRaise === 0n ? minIncrement : minRaise);
+        auctions.push({
+          tileId,
+          timeLeftSeconds: Math.max(0, endTime - head.blockTime),
+          endTime,
+          endTimeIso: endTime ? new Date(endTime * 1000).toISOString() : null,
+          highBidWei: highBid.toString(),
+          reserveWei: reserve.toString(),
+          minNextBidWei: minNextBid.toString(),
+          highestBidder: isZeroAddress(highestBidder) ? null : highestBidder,
+          charterNameHash: decodeBytes32(fullHex, 6),
+        });
+      }
     }
     auctions.sort((a, b) => a.timeLeftSeconds - b.timeLeftSeconds);
     return {
@@ -375,59 +434,18 @@ export class RegistryReader {
 
   private async getNeighbors(tileId: number): Promise<number[]> {
     await this.getNeighborsMany([tileId]);
-    return this.neighbors.get(tileId) ?? [];
+    return neighborStore.get(tileId) ?? [];
   }
 
   private async getNeighborsMany(tileIds: number[]): Promise<void> {
-    const missing = [...new Set(tileIds)].filter((id) => !this.neighbors.has(id));
+    const missing = [...new Set(tileIds)].filter((id) => !neighborStore.has(id));
     if (missing.length === 0) return;
     const hexes = await this.rpc.ethCallMany(
       missing.map((id) => ({ to: CONTRACTS.DemoGeometry, data: call(SELECTORS.getNeighbors, id) })),
     );
     missing.forEach((id, i) => {
-      this.neighbors.set(id, decodeUint16Array(hexes[i]));
+      neighborStore.set(id, decodeUint16Array(hexes[i]));
     });
-  }
-
-  private async cachedRegion(tileId: number) {
-    const hit = this.regions.get(tileId);
-    if (hit) return hit;
-    const region = await this.regionOf(tileId);
-    this.regions.set(tileId, region);
-    return region;
-  }
-
-  private async hopDistance(from: number, to: number): Promise<number> {
-    if (from === to) return 0;
-    const sealed = await this.isDistancesSealed();
-    if (sealed) {
-      try {
-        const hex = await this.rpc.ethCall(CONTRACTS.DemoGeometry, encodeCall(SELECTORS.getDistance, from, to));
-        return decodeNumber(hex);
-      } catch {
-        // Fall through to neighbor walk.
-      }
-    }
-    const seen = new Set<number>([from]);
-    let frontier = [from];
-    for (let hops = 1; hops <= 40; hops++) {
-      if (seen.size >= MAX_REGION_WALK_TILES) break;
-      await this.getNeighborsMany(frontier);
-      const next: number[] = [];
-      for (const id of frontier) {
-        for (const n of this.neighbors.get(id) ?? []) {
-          if (n === to) return hops;
-          if (!seen.has(n)) {
-            seen.add(n);
-            next.push(n);
-            if (seen.size >= MAX_REGION_WALK_TILES) break;
-          }
-        }
-      }
-      frontier = next;
-      if (frontier.length === 0) break;
-    }
-    throw new Error("No path between those tiles");
   }
 
   private async tilesWithinHops(
@@ -442,7 +460,7 @@ export class RegistryReader {
       await this.getNeighborsMany(frontier);
       const next: number[] = [];
       for (const id of frontier) {
-        for (const n of this.neighbors.get(id) ?? []) {
+        for (const n of neighborStore.get(id) ?? []) {
           if (!seen.has(n)) {
             if (seen.size >= MAX_WALK_TILES) {
               capped = true;
@@ -461,40 +479,69 @@ export class RegistryReader {
     return { tiles: [...seen], hops, capped };
   }
 
-  private async regionOf(tileId: number) {
-    if (tileId < NUM_PENTAGONS) {
-      return {
-        pentagonId: tileId,
-        hops: 0,
-        district: DISTRICTS[tileId],
-        method: "pentagon-seat",
-      };
+  private async regionsMany(tileIds: number[]): Promise<Map<number, RegionInfo>> {
+    const out = new Map<number, RegionInfo>();
+    const missing: number[] = [];
+    for (const tileId of [...new Set(tileIds)]) {
+      if (tileId < NUM_PENTAGONS) {
+        const region = pentagonRegion(tileId);
+        regionStore.set(tileId, region);
+        out.set(tileId, region);
+      } else if (regionStore.has(tileId)) {
+        out.set(tileId, regionStore.get(tileId)!);
+      } else {
+        missing.push(tileId);
+      }
     }
+    if (missing.length === 0) return out;
     const sealed = await this.isDistancesSealed();
     if (sealed) {
-      let best = 0;
-      let bestHops = 255;
-      for (let p = 0; p < NUM_PENTAGONS; p++) {
-        const hex = await this.rpc.ethCall(CONTRACTS.DemoGeometry, encodeCall(SELECTORS.getDistance, tileId, p));
-        const hops = decodeNumber(hex);
-        if (hops < bestHops) {
-          bestHops = hops;
-          best = p;
+      const calls = missing.flatMap((tileId) =>
+        Array.from({ length: NUM_PENTAGONS }, (_, p) => ({
+          to: CONTRACTS.DemoGeometry,
+          data: encodeCall(SELECTORS.getDistance, tileId, p),
+        })),
+      );
+      const hexes = await this.rpc.ethCallMany(calls);
+      missing.forEach((tileId, i) => {
+        let best = 0;
+        let bestHops = 255;
+        for (let p = 0; p < NUM_PENTAGONS; p++) {
+          const hops = decodeNumber(hexes[i * NUM_PENTAGONS + p]);
+          if (hops < bestHops) {
+            bestHops = hops;
+            best = p;
+          }
         }
-      }
-      return { pentagonId: best, hops: bestHops, district: DISTRICTS[best], method: "sealed-distance-table" };
+        const region = {
+          pentagonId: best,
+          hops: bestHops,
+          district: DISTRICTS[best],
+          method: "sealed-distance-table",
+        };
+        regionStore.set(tileId, region);
+        out.set(tileId, region);
+      });
+      return out;
     }
-    const nearest = await this.nearestPentagon(tileId);
-    return {
-      pentagonId: nearest.pentagonId,
-      hops: nearest.hops,
-      district: DISTRICTS[nearest.pentagonId],
-      method: "neighbor-walk",
-    };
+    for (const tileId of missing) {
+      const nearest = await this.nearestPentagon(tileId);
+      const region = {
+        pentagonId: nearest.pentagonId,
+        hops: nearest.hops,
+        district: DISTRICTS[nearest.pentagonId],
+        method: "neighbor-walk",
+      };
+      regionStore.set(tileId, region);
+      out.set(tileId, region);
+    }
+    return out;
   }
 
   private async nearestPentagon(tileId: number): Promise<{ pentagonId: number; hops: number }> {
     if (tileId < NUM_PENTAGONS) return { pentagonId: tileId, hops: 0 };
+    const cached = regionStore.get(tileId);
+    if (cached) return { pentagonId: cached.pentagonId, hops: cached.hops };
     const seen = new Set<number>([tileId]);
     let frontier = [tileId];
     for (let hops = 1; hops <= 40; hops++) {
@@ -503,7 +550,7 @@ export class RegistryReader {
       const next: number[] = [];
       const hits: number[] = [];
       for (const id of frontier) {
-        for (const n of this.neighbors.get(id) ?? []) {
+        for (const n of neighborStore.get(id) ?? []) {
           if (seen.has(n)) continue;
           seen.add(n);
           if (n < NUM_PENTAGONS) hits.push(n);
@@ -522,9 +569,9 @@ export class RegistryReader {
   }
 
   private async isDistancesSealed(): Promise<boolean> {
-    if (this.distancesSealed !== undefined) return this.distancesSealed;
+    if (sealedStore !== undefined) return sealedStore;
     const hex = await this.rpc.ethCall(CONTRACTS.DemoGeometry, call(SELECTORS.distancesSealed));
-    this.distancesSealed = decodeBool(hex);
-    return this.distancesSealed;
+    sealedStore = decodeBool(hex);
+    return sealedStore;
   }
 }
