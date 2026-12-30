@@ -25,7 +25,7 @@ The Mars grid has **6,252 tiles**, numbered `0` through `6251`:
 | `4` | `Registered` | Claimed and annual duty is current. |
 | `5` | `Delinquent` | Annual duty is past grace; voting is suspended. |
 | `6` | `Burned` | Dissolved or reclaimed; returns to the frontier. |
-| `7` | `Merged` | TileState enum value Merged. Reserved; not active. |
+| `7` | `Merged` | TileState value 7. This is not a charter status. Charter status values are 0 Active, 1 Suspended, 2 WoundDown, and 3 ForceWoundDown. |
 
 ## 3. Quick read with `read_tile.py` (zero dependencies)
 

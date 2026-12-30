@@ -1,7 +1,7 @@
 name = "breakaway-mcp"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
-workers_dev = true
+workers_dev = false
 
 # Serve at a path on the existing site. Do not deploy until the founder says so.
 # A custom route needs the breakawaymars.com zone on the same Cloudflare account.

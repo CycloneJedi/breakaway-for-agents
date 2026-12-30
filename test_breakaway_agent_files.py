@@ -86,6 +86,9 @@ def _rpc_available() -> bool:
 
 
 def test_read_tile_live_base_sepolia():
+    if os.environ.get("LIVE_SMOKE") not in ("1", "true"):
+        print("skip live read_tile: LIVE_SMOKE is not set")
+        return
     if not _rpc_available():
         print("skip live read_tile: Base Sepolia RPC unreachable")
         return

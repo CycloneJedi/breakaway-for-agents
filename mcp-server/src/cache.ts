@@ -28,15 +28,24 @@ export class RateLimiter {
     private max: number,
   ) {}
 
-  allow(key: string): boolean {
+  allow(key: string, cost = 1): boolean {
     const now = Date.now();
+    this.sweep(now);
     const recent = (this.hits.get(key) ?? []).filter((t) => now - t < this.windowMs);
-    if (recent.length >= this.max) {
+    if (recent.length + cost > this.max) {
       this.hits.set(key, recent);
       return false;
     }
-    recent.push(now);
+    for (let i = 0; i < cost; i++) recent.push(now);
     this.hits.set(key, recent);
     return true;
+  }
+
+  private sweep(now: number): void {
+    for (const [key, times] of this.hits) {
+      const recent = times.filter((t) => now - t < this.windowMs);
+      if (recent.length === 0) this.hits.delete(key);
+      else this.hits.set(key, recent);
+    }
   }
 }

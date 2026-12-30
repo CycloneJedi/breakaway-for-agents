@@ -61,7 +61,11 @@ export const TOOL_DEFS = [
       "Read charter records for a tile: steward, name hash, term, renewal time, and status. Plaintext names are not stored on chain. Read-only.",
     inputSchema: {
       type: "object",
-      properties: { tileId: { type: "integer", minimum: 0, maximum: 6251 } },
+      properties: {
+        tileId: { type: "integer", minimum: 0, maximum: 6251 },
+        offset: { type: "integer", minimum: 0 },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+      },
       required: ["tileId"],
     },
   },
@@ -93,12 +97,12 @@ export async function callTool(reader: RegistryReader, name: string, args: Recor
     case "list_open_auctions":
       return reader.listOpenAuctions();
     case "get_charter":
-      return reader.getCharter(a.tileId);
+      return reader.getCharter(a.tileId, a);
     case "explain_rules":
       return { ok: true, ...explainRules(a.topic), statusNote: "Rule text only. Not investment advice. Not audited." };
     case "get_protocol_status":
       return reader.getProtocolStatus();
     default:
-      throw new Error(`Unknown tool ${name}. This server is read-only and has no write tools.`);
+      throw new Error("Unknown tool");
   }
 }

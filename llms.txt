@@ -4,7 +4,7 @@
 
 Base URL: https://raw.githubusercontent.com/CycloneJedi/breakaway-for-agents/main/
 
-Read these five facts first:
+Read these six facts first:
 
 - Breakaway runs on a test network today. Nothing on it has real value.
 - Breakaway has not launched. No mainnet launch date is published yet. The launch may be delayed or may not happen.

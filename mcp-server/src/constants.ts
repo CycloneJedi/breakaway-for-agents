@@ -12,6 +12,14 @@ export const RATE_LIMIT_WINDOW_MS = 60_000;
 export const RATE_LIMIT_MAX = 60;
 export const MAX_FIND_RESULTS = 50;
 export const MAX_HOPS = 8;
+export const MAX_JSONRPC_BATCH = 8;
+export const MAX_BODY_BYTES = 64 * 1024;
+export const MAX_UPSTREAM_CALLS = 48;
+export const MAX_WALK_TILES = 120;
+export const MAX_REGION_WALK_TILES = 400;
+export const MAX_CHARTERS_PER_PAGE = 50;
+export const RPC_TIMEOUT_MS = 8_000;
+export const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11";
 
 export const TILE_STATES: Record<number, string> = {
   0: "Unminted",

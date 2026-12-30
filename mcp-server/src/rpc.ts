@@ -1,4 +1,12 @@
-import { ALLOWED_RPC_METHODS, DEFAULT_RPC_URL, EXPECTED_CHAIN_ID, USER_AGENT } from "./constants";
+import {
+  ALLOWED_RPC_METHODS,
+  DEFAULT_RPC_URL,
+  EXPECTED_CHAIN_ID,
+  MAX_JSONRPC_BATCH,
+  MAX_UPSTREAM_CALLS,
+  RPC_TIMEOUT_MS,
+  USER_AGENT,
+} from "./constants";
 import { TtlCache } from "./cache";
 
 export type RpcTransport = (url: string, body: unknown) => Promise<unknown>;
@@ -17,6 +25,8 @@ export class ReadOnlyRpc {
   chainChecked = false;
   private active = 0;
   private waiters: Array<() => void> = [];
+  private usedCalls = 0;
+  private callBudget = MAX_UPSTREAM_CALLS;
 
   constructor(
     readonly url: string,
@@ -33,9 +43,14 @@ export class ReadOnlyRpc {
     return url;
   }
 
+  beginRequest(budget = MAX_UPSTREAM_CALLS): void {
+    this.usedCalls = 0;
+    this.callBudget = budget;
+  }
+
   async request(method: string, params: unknown[]): Promise<unknown> {
     if (!ALLOWED_RPC_METHODS.has(method)) {
-      throw new Error(`RPC method ${method} is not allowed on this read-only server`);
+      throw new Error("RPC method is not allowed on this read-only server");
     }
     const cacheKey = `${method}:${JSON.stringify(params)}`;
     const cached = this.cache.get<unknown>(cacheKey);
@@ -45,7 +60,7 @@ export class ReadOnlyRpc {
     const body = await this.post(payload);
     const parsed = body as JsonRpcSuccess | JsonRpcError;
     if (parsed && typeof parsed === "object" && "error" in parsed && parsed.error) {
-      throw new Error(`RPC error on ${method}: ${parsed.error.message}`);
+      throw new Error("Upstream read failed");
     }
     const result = (parsed as JsonRpcSuccess).result;
     this.cache.set(cacheKey, result);
@@ -55,9 +70,53 @@ export class ReadOnlyRpc {
   async batch(calls: Array<{ method: string; params: unknown[] }>): Promise<unknown[]> {
     for (const call of calls) {
       if (!ALLOWED_RPC_METHODS.has(call.method)) {
-        throw new Error(`RPC method ${call.method} is not allowed on this read-only server`);
+        throw new Error("RPC method is not allowed on this read-only server");
       }
     }
+    const results: unknown[] = new Array(calls.length);
+    for (let start = 0; start < calls.length; start += MAX_JSONRPC_BATCH) {
+      const slice = calls.slice(start, start + MAX_JSONRPC_BATCH);
+      const chunk = await this.batchChunk(slice);
+      chunk.forEach((value, i) => {
+        results[start + i] = value;
+      });
+    }
+    return results;
+  }
+
+  async ethCall(to: string, data: string): Promise<string> {
+    const result = await this.request("eth_call", [{ to, data }, "latest"]);
+    return String(result ?? "0x");
+  }
+
+  async ethCallMany(calls: Array<{ to: string; data: string }>): Promise<string[]> {
+    const results = await this.batch(calls.map((c) => ({ method: "eth_call", params: [{ to: c.to, data: c.data }, "latest"] })));
+    return results.map((r) => String(r ?? "0x"));
+  }
+
+  async head(): Promise<ChainHead> {
+    const cached = this.cache.get<ChainHead>("chain-head");
+    if (cached) return cached;
+    const [chainHex, block] = await this.batch([
+      { method: "eth_chainId", params: [] },
+      { method: "eth_getBlockByNumber", params: ["latest", false] },
+    ]);
+    const chainId = Number(BigInt(String(chainHex)));
+    if (chainId !== EXPECTED_CHAIN_ID) {
+      throw new Error("RPC reported the wrong chain id");
+    }
+    this.chainChecked = true;
+    const blockObj = block as { number: string; timestamp: string };
+    const head: ChainHead = {
+      chainId,
+      blockNumber: Number(BigInt(blockObj.number)),
+      blockTime: Number(BigInt(blockObj.timestamp)),
+    };
+    this.cache.set("chain-head", head);
+    return head;
+  }
+
+  private async batchChunk(calls: Array<{ method: string; params: unknown[] }>): Promise<unknown[]> {
     const pending: Array<{ index: number; method: string; params: unknown[]; cacheKey: string }> = [];
     const results: unknown[] = new Array(calls.length);
     calls.forEach((call, index) => {
@@ -82,7 +141,7 @@ export class ReadOnlyRpc {
     pending.forEach((call, i) => {
       const row = byId.get(payload[i].id) ?? (rows[i] as JsonRpcSuccess | JsonRpcError);
       if (row && typeof row === "object" && "error" in row && row.error) {
-        throw new Error(`RPC error on ${call.method}: ${row.error.message}`);
+        throw new Error("Upstream read failed");
       }
       const result = (row as JsonRpcSuccess).result;
       this.cache.set(call.cacheKey, result);
@@ -91,39 +150,15 @@ export class ReadOnlyRpc {
     return results;
   }
 
-  async ethCall(to: string, data: string): Promise<string> {
-    const result = await this.request("eth_call", [{ to, data }, "latest"]);
-    return String(result ?? "0x");
-  }
-
-  async ethCallMany(calls: Array<{ to: string; data: string }>): Promise<string[]> {
-    const results = await this.batch(calls.map((c) => ({ method: "eth_call", params: [{ to: c.to, data: c.data }, "latest"] })));
-    return results.map((r) => String(r ?? "0x"));
-  }
-
-  async head(): Promise<ChainHead> {
-    const cached = this.cache.get<ChainHead>("chain-head");
-    if (cached) return cached;
-    const [chainHex, block] = await this.batch([
-      { method: "eth_chainId", params: [] },
-      { method: "eth_getBlockByNumber", params: ["latest", false] },
-    ]);
-    const chainId = Number(BigInt(String(chainHex)));
-    if (chainId !== EXPECTED_CHAIN_ID) {
-      throw new Error(`RPC reported chain id ${chainId}, expected Base Sepolia (${EXPECTED_CHAIN_ID})`);
+  private charge(count: number): void {
+    this.usedCalls += count;
+    if (this.usedCalls > this.callBudget) {
+      throw new Error("Upstream call budget exceeded");
     }
-    this.chainChecked = true;
-    const blockObj = block as { number: string; timestamp: string };
-    const head: ChainHead = {
-      chainId,
-      blockNumber: Number(BigInt(blockObj.number)),
-      blockTime: Number(BigInt(blockObj.timestamp)),
-    };
-    this.cache.set("chain-head", head);
-    return head;
   }
 
   private async post(payload: unknown): Promise<unknown> {
+    this.charge(1);
     await this.acquire();
     try {
       let lastError: Error | undefined;
@@ -137,15 +172,15 @@ export class ReadOnlyRpc {
           }
           return body;
         } catch (err) {
-          lastError = err instanceof Error ? err : new Error(String(err));
-          if (attempt < 4 && /HTTP 429|HTTP 503|limit/i.test(lastError.message)) {
+          lastError = err instanceof Error ? err : new Error("Upstream read failed");
+          if (attempt < 4 && /HTTP 429|HTTP 503|limit|timeout|aborted/i.test(lastError.message)) {
             await sleep(250 * 2 ** attempt);
             continue;
           }
-          throw lastError;
+          throw new Error("Upstream read failed");
         }
       }
-      throw lastError ?? new Error("RPC retry failed");
+      throw lastError ?? new Error("Upstream read failed");
     } finally {
       this.release();
     }
@@ -160,6 +195,7 @@ export class ReadOnlyRpc {
         "user-agent": USER_AGENT,
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
     });
     if (!res.ok) {
       throw new Error(`RPC HTTP ${res.status}`);

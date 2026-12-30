@@ -1,7 +1,15 @@
-import { CACHE_TTL_MS, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS, SERVER_NAME, SERVER_VERSION, STATUS_NOTE } from "./constants";
+import {
+  CACHE_TTL_MS,
+  MAX_BODY_BYTES,
+  RATE_LIMIT_MAX,
+  RATE_LIMIT_WINDOW_MS,
+  SERVER_NAME,
+  SERVER_VERSION,
+  STATUS_NOTE,
+} from "./constants";
 import { RateLimiter, TtlCache } from "./cache";
 import { RegistryReader } from "./chain";
-import { handleMcpBody } from "./mcp";
+import { handleMcpBody, mcpBatchSize } from "./mcp";
 import { ReadOnlyRpc } from "./rpc";
 
 export type Env = {
@@ -11,6 +19,7 @@ export type Env = {
 const cache = new TtlCache(CACHE_TTL_MS);
 const limiter = new RateLimiter(RATE_LIMIT_WINDOW_MS, RATE_LIMIT_MAX);
 let sharedReader: RegistryReader | undefined;
+let sharedRpc: ReadOnlyRpc | undefined;
 let sharedRpcUrl: string | undefined;
 
 function corsHeaders(): HeadersInit {
@@ -23,16 +32,17 @@ function corsHeaders(): HeadersInit {
 }
 
 function clientKey(req: Request): string {
-  return req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "local";
+  return req.headers.get("cf-connecting-ip") || "local";
 }
 
-function readerFromEnv(env: Env): RegistryReader {
+function readerFromEnv(env: Env): { reader: RegistryReader; rpc: ReadOnlyRpc } {
   const url = ReadOnlyRpc.defaultUrl(env.BREAKAWAY_RPC_URL);
-  if (!sharedReader || sharedRpcUrl !== url) {
+  if (!sharedReader || !sharedRpc || sharedRpcUrl !== url) {
     sharedRpcUrl = url;
-    sharedReader = new RegistryReader(new ReadOnlyRpc(url, cache));
+    sharedRpc = new ReadOnlyRpc(url, cache);
+    sharedReader = new RegistryReader(sharedRpc);
   }
-  return sharedReader;
+  return { reader: sharedReader, rpc: sharedRpc };
 }
 
 export async function handleRequest(req: Request, env: Env, injected?: RegistryReader): Promise<Response> {
@@ -40,20 +50,7 @@ export async function handleRequest(req: Request, env: Env, injected?: RegistryR
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders() });
   }
-  if (!limiter.allow(clientKey(req))) {
-    return json({ ok: false, error: "Rate limit exceeded. Try again shortly." }, 429);
-  }
-  if (url.pathname === "/" || url.pathname === "/mcp" && req.method === "GET") {
-    if (url.pathname === "/mcp" && req.method === "GET") {
-      return json({
-        name: SERVER_NAME,
-        version: SERVER_VERSION,
-        transport: "streamable-http",
-        endpoint: "/mcp",
-        readOnly: true,
-        statusNote: STATUS_NOTE,
-      }, 200);
-    }
+  if (url.pathname === "/") {
     return new Response(
       [
         "Breakaway MCP (read-only)",
@@ -61,7 +58,7 @@ export async function handleRequest(req: Request, env: Env, injected?: RegistryR
         STATUS_NOTE,
         "POST JSON-RPC to /mcp.",
         "This server never prepares, signs, or sends transactions.",
-        "Rate limiting keeps client IPs in memory only, briefly.",
+        "Rate limiting keys on the Cloudflare connecting IP. Entries stay in memory only. Idle entries are removed on later requests.",
       ].join("\n"),
       { status: 200, headers: { "content-type": "text/plain; charset=utf-8", ...corsHeaders() } },
     );
@@ -70,22 +67,34 @@ export async function handleRequest(req: Request, env: Env, injected?: RegistryR
     return json({ ok: false, error: "Not found" }, 404);
   }
   if (req.method !== "POST") {
-    return json({ ok: false, error: "POST JSON-RPC to /mcp" }, 405);
+    return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "POST JSON-RPC to /mcp" } }, 405);
+  }
+  const raw = await req.arrayBuffer();
+  if (raw.byteLength > MAX_BODY_BYTES) {
+    return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } }, 413);
   }
   let body: unknown;
   try {
-    body = await req.json();
+    body = JSON.parse(new TextDecoder().decode(raw));
   } catch {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
   }
+  const cost = mcpBatchSize(body);
+  if (!limiter.allow(clientKey(req), cost)) {
+    return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Rate limit exceeded. Try again shortly." } }, 429);
+  }
   try {
-    const reader = injected ?? readerFromEnv(env);
+    let reader = injected;
+    if (!reader) {
+      const shared = readerFromEnv(env);
+      shared.rpc.beginRequest();
+      reader = shared.reader;
+    }
     const result = await handleMcpBody(reader, body);
     if (result === null) return new Response(null, { status: 202, headers: corsHeaders() });
     return json(result, 200);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return json({ ok: false, error: message }, 502);
+  } catch {
+    return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Request failed" } }, 200);
   }
 }
 

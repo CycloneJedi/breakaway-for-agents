@@ -31,7 +31,7 @@ export const RULES: Record<RuleTopic, { title: string; text: string }> = {
   release: {
     title: "Release",
     text:
-      "The 37-day release is part of the unpublished launch design and is not in force on the live test demo. In that design, from 37 days after an auction ends, anyone can call refundUnsettledBid. The call first tries to settle the tile. Only if settle cannot complete does it credit the winning bidder, who then withdraws the credit. That credit stays held while the winning bidder is on the sanctions list.",
+      "The 37-day release is part of the unpublished launch design and is not in force on the live test demo. In that design, from 37 days after an auction ends, anyone can call refundUnsettledBid. The call first tries to settle the tile. Only if settle cannot complete does it credit the winning bidder, who then withdraws the credit. That credit stays held while the winning bidder is on the sanctions list. On the live demo, settlement records the claim and the vault holds the winning seed. After reclaim, the former holder may claim escheat within the vault window; the live vault reports that window as four years. Read the chain for the tile in front of you. Do not treat this note as a promise of payment.",
   },
   charters: {
     title: "Charters",
@@ -46,7 +46,7 @@ export const RULES: Record<RuleTopic, { title: string; text: string }> = {
   royalties: {
     title: "Royalties",
     text:
-      "The launch design has an advisory 5 percent royalty that the current public demo pages do not publish. The contracts only report this royalty. They do not collect it or enforce it on-chain, and the owner of the tile contract can change it. This server does not collect it and does not treat it as a payment instruction. It is not collected on the live demo.",
+      "The launch design has an advisory 5 percent royalty that the current public demo pages do not publish. The launch design contracts only report this royalty. They do not collect it or enforce it on-chain, and the owner of the tile contract can change it. This server does not collect it and does not treat it as a payment instruction. It is not collected on the live demo. A royalty read for the minted practice claim currently returns zero.",
   },
   audit: {
     title: "Not audited",

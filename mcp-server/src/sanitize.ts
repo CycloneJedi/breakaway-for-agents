@@ -1,4 +1,5 @@
-const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u2028\u2029]/g;
+const STRIP =
+  /[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/g;
 
 export type UntrustedText = {
   field: string;
@@ -9,7 +10,7 @@ export type UntrustedText = {
 };
 
 export function clipUntrusted(value: string, max = 256): string {
-  return value.replace(CONTROL, "").slice(0, max);
+  return value.replace(STRIP, "").slice(0, max);
 }
 
 export function untrustedText(field: string, value: string | null | undefined): UntrustedText {
@@ -31,32 +32,41 @@ export function untrustedText(field: string, value: string | null | undefined): 
   };
 }
 
+export function parseStrictInt(raw: unknown, field: string, min: number, max: number): number {
+  let value: number;
+  if (typeof raw === "number") {
+    value = raw;
+  } else if (typeof raw === "string" && /^(0|[1-9][0-9]*)$/.test(raw)) {
+    value = Number(raw);
+  } else {
+    throw new Error(`${field} must be an integer from ${min} to ${max}`);
+  }
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`${field} must be an integer from ${min} to ${max}`);
+  }
+  return value;
+}
+
 export function parseTileId(raw: unknown): number {
-  if (typeof raw === "string" && raw.trim() !== "") {
-    raw = Number(raw);
-  }
-  if (typeof raw !== "number" || !Number.isInteger(raw)) {
-    throw new Error("tileId must be an integer from 0 to 6251");
-  }
-  if (raw < 0 || raw > 6251) {
-    throw new Error("tileId must be an integer from 0 to 6251");
-  }
-  return raw;
+  return parseStrictInt(raw, "tileId", 0, 6251);
 }
 
 export function parseOptionalTileId(raw: unknown, field: string): number | undefined {
   if (raw === undefined || raw === null || raw === "") return undefined;
-  try {
-    return parseTileId(raw);
-  } catch {
-    throw new Error(`${field} must be an integer from 0 to 6251`);
-  }
+  return parseStrictInt(raw, field, 0, 6251);
 }
 
 export function parsePentagonId(raw: unknown): number {
-  if (typeof raw === "string" && raw.trim() !== "") raw = Number(raw);
-  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw > 11) {
-    throw new Error("region must be a pentagon id from 0 to 11");
-  }
-  return raw;
+  return parseStrictInt(raw, "region", 0, 11);
+}
+
+export function parseOptionalBoundedInt(
+  raw: unknown,
+  field: string,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (raw === undefined || raw === null || raw === "") return fallback;
+  return parseStrictInt(raw, field, min, max);
 }

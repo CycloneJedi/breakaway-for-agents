@@ -1,9 +1,13 @@
 name: ci
 
 on:
-  push:
-    branches: [main, "cursor/**"]
   pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -31,7 +35,13 @@ jobs:
       - name: Agent file tests
         run: python3 test_breakaway_agent_files.py
       - name: Read-only live smoke
+        if: github.event_name == 'pull_request'
         working-directory: mcp-server
         env:
           LIVE_SMOKE: "1"
         run: npm run test:live
+      - name: Read-only live Python check
+        if: github.event_name == 'pull_request'
+        env:
+          LIVE_SMOKE: "1"
+        run: python3 test_breakaway_agent_files.py

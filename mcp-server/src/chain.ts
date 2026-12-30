@@ -1,7 +1,10 @@
 import {
   CONTRACTS,
   DISTRICTS,
+  MAX_CHARTERS_PER_PAGE,
   MAX_HOPS,
+  MAX_REGION_WALK_TILES,
+  MAX_WALK_TILES,
   NUM_PENTAGONS,
   CHARTER_STATUSES,
   PRACTICE_TILE_IDS,
@@ -22,7 +25,7 @@ import {
   isZeroAddress,
   weiToEthString,
 } from "./abi";
-import { parsePentagonId, parseTileId, untrustedText } from "./sanitize";
+import { parseOptionalBoundedInt, parsePentagonId, parseTileId, untrustedText } from "./sanitize";
 import type { ChainHead, ReadOnlyRpc } from "./rpc";
 
 export type Envelope = {
@@ -55,6 +58,7 @@ function call(selector: string, tileId?: number): string {
 
 export class RegistryReader {
   private neighbors = new Map<number, number[]>();
+  private regions = new Map<number, Awaited<ReturnType<RegistryReader["regionOf"]>>>();
   private distancesSealed: boolean | undefined;
 
   constructor(private rpc: ReadOnlyRpc) {}
@@ -91,7 +95,7 @@ export class RegistryReader {
       }
     }
     const neighbors = await this.getNeighbors(tileId);
-    const region = await this.regionOf(tileId);
+    const region = await this.cachedRegion(tileId);
     const owner = decodeAddress(ownerHex);
     const stateCode = decodeNumber(stateHex);
     const aligned = decodeBool(alignHex, 0);
@@ -129,14 +133,8 @@ export class RegistryReader {
     const regionFilter = args.region === undefined || args.region === null || args.region === "" ? undefined : parsePentagonId(args.region);
     const neighborOf = args.neighborOf === undefined || args.neighborOf === null || args.neighborOf === "" ? undefined : parseTileId(args.neighborOf);
     const practiceOnly = args.practiceOnly === true || args.practiceOnly === "true";
-    let maxHops = args.maxHops === undefined || args.maxHops === null || args.maxHops === "" ? (neighborOf === undefined ? 3 : 1) : Number(args.maxHops);
-    if (!Number.isInteger(maxHops) || maxHops < 0 || maxHops > MAX_HOPS) {
-      throw new Error(`maxHops must be an integer from 0 to ${MAX_HOPS}`);
-    }
-    let limit = args.limit === undefined || args.limit === null || args.limit === "" ? 24 : Number(args.limit);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
-      throw new Error("limit must be an integer from 1 to 50");
-    }
+    const maxHops = parseOptionalBoundedInt(args.maxHops, "maxHops", 0, MAX_HOPS, neighborOf === undefined ? 3 : 1);
+    const limit = parseOptionalBoundedInt(args.limit, "limit", 1, 50, 24);
     if (stateFilter === undefined && regionFilter === undefined && neighborOf === undefined && !practiceOnly) {
       throw new Error("find_tiles needs at least one filter: state, region, neighborOf, or practiceOnly");
     }
@@ -151,18 +149,24 @@ export class RegistryReader {
 
     let candidates: number[] = [];
     let scopeNote = "";
+    let hopMap: Map<number, number> | undefined;
     if (neighborOf !== undefined) {
-      candidates = await this.tilesWithinHops(neighborOf, maxHops);
+      const walk = await this.tilesWithinHops(neighborOf, maxHops);
+      candidates = walk.tiles;
+      hopMap = walk.hops;
       scopeNote = `Tiles within ${maxHops} ${maxHops === 1 ? "hop" : "hops"} of tile ${neighborOf}, using on-chain neighbors.`;
+      if (walk.capped) scopeNote += " The walk stopped at the tile visit cap.";
     } else if (regionFilter !== undefined) {
-      candidates = await this.tilesWithinHops(regionFilter, maxHops);
+      const walk = await this.tilesWithinHops(regionFilter, maxHops);
+      candidates = walk.tiles;
       const kept: number[] = [];
       for (const id of candidates) {
-        const region = await this.regionOf(id);
+        const region = await this.cachedRegion(id);
         if (region.pentagonId === regionFilter) kept.push(id);
       }
       candidates = kept;
       scopeNote = `Tiles whose nearest pentagon is ${regionFilter}, searched out to ${maxHops} hops. Demo hop-distance tables are not sealed, so hops come from neighbor walks.`;
+      if (walk.capped) scopeNote += " The walk stopped at the tile visit cap.";
     } else {
       candidates = [...Array(NUM_PENTAGONS).keys(), ...PRACTICE_TILE_IDS];
       scopeNote =
@@ -180,7 +184,7 @@ export class RegistryReader {
       const tileId = unique[i];
       const stateCode = decodeNumber(stateHexes[i]);
       if (wantState !== undefined && stateCode !== wantState) continue;
-      const region = await this.regionOf(tileId);
+      const region = await this.cachedRegion(tileId);
       matches.push({
         tileId,
         registryLabel: `Tile ${tileId}`,
@@ -188,7 +192,7 @@ export class RegistryReader {
         stateCode,
         state: TILE_STATES[stateCode] ?? `Unknown(${stateCode})`,
         region,
-        hopFromNeighbor: neighborOf === undefined ? null : await this.hopDistance(neighborOf, tileId),
+        hopFromNeighbor: hopMap ? hopMap.get(tileId) ?? null : null,
       });
       if (matches.length >= limit) break;
     }
@@ -288,15 +292,18 @@ export class RegistryReader {
     };
   }
 
-  async getCharter(tileIdRaw: unknown) {
+  async getCharter(tileIdRaw: unknown, args: Record<string, unknown> = {}) {
     const tileId = parseTileId(tileIdRaw);
+    const offset = parseOptionalBoundedInt(args.offset, "offset", 0, 10_000, 0);
+    const limit = parseOptionalBoundedInt(args.limit, "limit", 1, MAX_CHARTERS_PER_PAGE, MAX_CHARTERS_PER_PAGE);
     const head = await this.rpc.head();
     const [idsHex, liveHex, countHex] = await this.rpc.ethCallMany([
       { to: CONTRACTS.CharterRegistry, data: call(SELECTORS.getCharters, tileId) },
       { to: CONTRACTS.CharterRegistry, data: call(SELECTORS.hasLiveCharter, tileId) },
       { to: CONTRACTS.CharterRegistry, data: call(SELECTORS.activeCharterCount, tileId) },
     ]);
-    const ids = decodeUint256Array(idsHex);
+    const allIds = decodeUint256Array(idsHex);
+    const ids = allIds.slice(offset, offset + limit);
     const records = [];
     if (ids.length) {
       const rows = await this.rpc.ethCallMany(
@@ -331,6 +338,10 @@ export class RegistryReader {
       tileId,
       hasLiveCharter: decodeBool(liveHex),
       activeCharterCount: decodeNumber(countHex),
+      charterCount: allIds.length,
+      offset,
+      limit,
+      nextOffset: offset + ids.length < allIds.length ? offset + ids.length : null,
       charters: records,
     };
   }
@@ -363,12 +374,27 @@ export class RegistryReader {
   }
 
   private async getNeighbors(tileId: number): Promise<number[]> {
-    const cached = this.neighbors.get(tileId);
-    if (cached) return cached;
-    const hex = await this.rpc.ethCall(CONTRACTS.DemoGeometry, call(SELECTORS.getNeighbors, tileId));
-    const ids = decodeUint16Array(hex);
-    this.neighbors.set(tileId, ids);
-    return ids;
+    await this.getNeighborsMany([tileId]);
+    return this.neighbors.get(tileId) ?? [];
+  }
+
+  private async getNeighborsMany(tileIds: number[]): Promise<void> {
+    const missing = [...new Set(tileIds)].filter((id) => !this.neighbors.has(id));
+    if (missing.length === 0) return;
+    const hexes = await this.rpc.ethCallMany(
+      missing.map((id) => ({ to: CONTRACTS.DemoGeometry, data: call(SELECTORS.getNeighbors, id) })),
+    );
+    missing.forEach((id, i) => {
+      this.neighbors.set(id, decodeUint16Array(hexes[i]));
+    });
+  }
+
+  private async cachedRegion(tileId: number) {
+    const hit = this.regions.get(tileId);
+    if (hit) return hit;
+    const region = await this.regionOf(tileId);
+    this.regions.set(tileId, region);
+    return region;
   }
 
   private async hopDistance(from: number, to: number): Promise<number> {
@@ -385,38 +411,54 @@ export class RegistryReader {
     const seen = new Set<number>([from]);
     let frontier = [from];
     for (let hops = 1; hops <= 40; hops++) {
+      if (seen.size >= MAX_REGION_WALK_TILES) break;
+      await this.getNeighborsMany(frontier);
       const next: number[] = [];
       for (const id of frontier) {
-        for (const n of await this.getNeighbors(id)) {
+        for (const n of this.neighbors.get(id) ?? []) {
           if (n === to) return hops;
           if (!seen.has(n)) {
             seen.add(n);
             next.push(n);
+            if (seen.size >= MAX_REGION_WALK_TILES) break;
           }
         }
       }
       frontier = next;
       if (frontier.length === 0) break;
     }
-    throw new Error(`No path from tile ${from} to tile ${to}`);
+    throw new Error("No path between those tiles");
   }
 
-  private async tilesWithinHops(origin: number, maxHops: number): Promise<number[]> {
+  private async tilesWithinHops(
+    origin: number,
+    maxHops: number,
+  ): Promise<{ tiles: number[]; hops: Map<number, number>; capped: boolean }> {
     const seen = new Set<number>([origin]);
+    const hops = new Map<number, number>([[origin, 0]]);
     let frontier = [origin];
-    for (let hops = 1; hops <= maxHops; hops++) {
+    let capped = false;
+    for (let dist = 1; dist <= maxHops; dist++) {
+      await this.getNeighborsMany(frontier);
       const next: number[] = [];
       for (const id of frontier) {
-        for (const n of await this.getNeighbors(id)) {
+        for (const n of this.neighbors.get(id) ?? []) {
           if (!seen.has(n)) {
+            if (seen.size >= MAX_WALK_TILES) {
+              capped = true;
+              break;
+            }
             seen.add(n);
+            hops.set(n, dist);
             next.push(n);
           }
         }
+        if (capped) break;
       }
       frontier = next;
+      if (capped || frontier.length === 0) break;
     }
-    return [...seen];
+    return { tiles: [...seen], hops, capped };
   }
 
   private async regionOf(tileId: number) {
@@ -456,18 +498,17 @@ export class RegistryReader {
     const seen = new Set<number>([tileId]);
     let frontier = [tileId];
     for (let hops = 1; hops <= 40; hops++) {
+      if (seen.size >= MAX_REGION_WALK_TILES) break;
+      await this.getNeighborsMany(frontier);
       const next: number[] = [];
-      const neighLists: number[][] = [];
-      for (const id of frontier) {
-        neighLists.push(await this.getNeighbors(id));
-      }
       const hits: number[] = [];
-      for (const neigh of neighLists) {
-        for (const n of neigh) {
+      for (const id of frontier) {
+        for (const n of this.neighbors.get(id) ?? []) {
           if (seen.has(n)) continue;
           seen.add(n);
           if (n < NUM_PENTAGONS) hits.push(n);
           else next.push(n);
+          if (seen.size >= MAX_REGION_WALK_TILES) break;
         }
       }
       if (hits.length) {
@@ -477,7 +518,7 @@ export class RegistryReader {
       frontier = next;
       if (frontier.length === 0) break;
     }
-    throw new Error(`Could not place tile ${tileId} in a pentagon district`);
+    throw new Error("Could not place that tile in a pentagon district");
   }
 
   private async isDistancesSealed(): Promise<boolean> {

@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, SERVER_NAME, SERVER_VERSION } from "./constants";
+import { MAX_JSONRPC_BATCH, PROTOCOL_VERSION, SERVER_NAME, SERVER_VERSION } from "./constants";
 import { TOOL_DEFS, callTool } from "./tools";
 import type { RegistryReader } from "./chain";
 
@@ -15,6 +15,16 @@ function ok(id: JsonRpcReq["id"], result: unknown) {
 
 function fail(id: JsonRpcReq["id"], code: number, message: string) {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
+}
+
+function safeToolError(err: unknown): string {
+  const message = err instanceof Error ? err.message : "";
+  if (
+    /^(tileId|region|neighborOf|maxHops|limit|offset|state|find_tiles|Unknown topic|Unknown tool)/.test(message)
+  ) {
+    return message;
+  }
+  return "Request failed";
 }
 
 export async function handleMcpMessage(reader: RegistryReader, message: unknown): Promise<unknown | null> {
@@ -49,7 +59,7 @@ export async function handleMcpMessage(reader: RegistryReader, message: unknown)
           isError: false,
         });
       } catch (err) {
-        const messageText = err instanceof Error ? err.message : String(err);
+        const messageText = safeToolError(err);
         return ok(req.id ?? null, {
           content: [{ type: "text", text: JSON.stringify({ ok: false, error: messageText }) }],
           structuredContent: { ok: false, error: messageText },
@@ -58,12 +68,19 @@ export async function handleMcpMessage(reader: RegistryReader, message: unknown)
       }
     }
     default:
-      return fail(req.id ?? null, -32601, `Method not found: ${req.method}`);
+      return fail(req.id ?? null, -32601, "Method not found");
   }
+}
+
+export function mcpBatchSize(body: unknown): number {
+  return Array.isArray(body) ? body.length : 1;
 }
 
 export async function handleMcpBody(reader: RegistryReader, body: unknown): Promise<unknown | null> {
   if (Array.isArray(body)) {
+    if (body.length > MAX_JSONRPC_BATCH) {
+      return fail(null, -32600, "Batch too large");
+    }
     const out = [];
     for (const item of body) {
       const row = await handleMcpMessage(reader, item);

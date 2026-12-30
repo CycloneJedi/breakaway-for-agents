@@ -48,6 +48,10 @@ Keep these facts with it: test network today, not launched, not yet legally reco
 
 Open an issue on this repository.
 
+## Licence
+
+This repository is under the MIT Licence. See [LICENSE](LICENSE).
+
 A read-only MCP server lives in `mcp-server/`. It is not deployed. It reads Base Sepolia and never prepares, signs, or sends a transaction.
 
 Version 0.4.0. Updated December 30, 2026 (Mountain Time).
