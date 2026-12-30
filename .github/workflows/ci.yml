@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mcp-server/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install MCP server deps
+        working-directory: mcp-server
+        run: npm ci
+      - name: Typecheck
+        working-directory: mcp-server
+        run: npm run typecheck
+      - name: Unit tests
+        working-directory: mcp-server
+        run: npm test
+      - name: Agent file tests
+        run: python3 test_breakaway_agent_files.py
+      - name: Read-only live smoke
+        working-directory: mcp-server
+        env:
+          LIVE_SMOKE: "1"
+        run: npm run test:live
