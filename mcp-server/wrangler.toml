@@ -1,0 +1,15 @@
+name = "breakaway-mcp"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+# Serve at a path on the existing site. Do not deploy until the founder says so.
+# A custom route needs the breakawaymars.com zone on the same Cloudflare account.
+[[routes]]
+pattern = "breakawaymars.com/mcp*"
+zone_name = "breakawaymars.com"
+
+[vars]
+# Public Base Sepolia RPC. Override with a secret if a keyed provider is added later.
+# Never commit an RPC URL that contains a key.
+BREAKAWAY_RPC_URL = "https://sepolia.base.org"

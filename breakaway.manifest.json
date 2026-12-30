@@ -7,11 +7,11 @@
     "network": "Base Sepolia",
     "chainId": 84532,
     "launched": false,
-    "launchTarget": "2026-12-24",
-    "launchTargetNote": "The date may change. The launch may be delayed or may not happen.",
+    "launchTargetNote": "Not launched yet. No mainnet launch date is published yet. The launch may be delayed or may not happen.",
     "realValueOnTestNetwork": false,
     "legallyRecognized": false,
-    "legalGuarantee": "none"
+    "legalGuarantee": "none",
+    "launchDatePublished": false
   },
   "legal": {
     "tileIsLegalLandTitle": false,
@@ -24,8 +24,11 @@
   },
   "map": {
     "tiles": 6252,
+    "pentagonIds": "0..11",
     "pentagonsNobodyHolds": 12,
-    "hexagons": 6240
+    "hexagonIds": "12..6251",
+    "hexagons": 6240,
+    "protectedHeritageCommonsNote": "15 landing-site hexagons are Protected Heritage Commons in the launch design and are never auctioned."
   },
   "inTheDesignNotRunningYet": [
     "an address potentially holds a tile",
@@ -40,8 +43,8 @@
     "docs": "https://cyclonejedi.github.io/onchain-agents/breakaway/index.html",
     "contractReference": "https://cyclonejedi.github.io/onchain-agents/breakaway/contracts.html",
     "addressesSourceOfTruth": "https://cyclonejedi.github.io/onchain-agents/deployments.json",
-    "addressesCopiedOn": "2026-12-10",
-    "addressesNote": "Copied from the deployments file on the date above. If they differ, the deployments file is right.",
+    "addressesCopiedOn": "2026-12-30",
+    "addressesNote": "Copied from the deployments file and checked again on the date above. If they differ, the deployments file is right.",
     "contracts": {
       "TileRegistry": "0xe72019d2FDfef899C11601B52Ce26873ae665de1",
       "DemoClaim": "0xcf61DC36Eca2b1CaDa16A0F567bD71dD3573f86f",
@@ -108,9 +111,84 @@
       "relationToBreakaway": "separate project; hosts the Breakaway demo pages; not required for Breakaway"
     }
   ],
-  "ifYouDescribeBreakaway": "Keep these facts with it: test network today, not launched, not yet legally recognized, the date may change.",
+  "ifYouDescribeBreakaway": "Keep these facts with it: test network today, not launched, not yet legally recognized, not audited.",
   "contact": {
     "corrections": "https://github.com/CycloneJedi/breakaway-for-agents/issues"
   },
-  "updated": "2026-12-10"
+  "updated": "2026-12-30",
+  "readOnlyInterface": {
+    "network": "Base Sepolia",
+    "chainId": 84532,
+    "publicRpcExample": "https://sepolia.base.org",
+    "note": "Send an explicit User-Agent header; public RPCs often reject default Python/script user agents with HTTP 403.",
+    "tileStates": {
+      "0": "Unminted",
+      "1": "Eligible",
+      "2": "InAuction",
+      "3": "Minted",
+      "4": "Registered",
+      "5": "Delinquent",
+      "6": "Burned",
+      "7": "Merged"
+    },
+    "views": [
+      {
+        "contract": "TileRegistry",
+        "signature": "getTileState(uint16)",
+        "selector": "0x1315a953",
+        "returns": "uint8 (TileState enum)"
+      },
+      {
+        "contract": "TileRegistry",
+        "signature": "isPentagon(uint16)",
+        "selector": "0x885739b7",
+        "returns": "bool"
+      },
+      {
+        "contract": "DemoClaim",
+        "signature": "tileToToken(uint16)",
+        "selector": "0xc78f74ef",
+        "returns": "uint256 (0 if unminted)"
+      },
+      {
+        "contract": "DemoClaim",
+        "signature": "ownerOfTile(uint16)",
+        "selector": "0xe41f5a46",
+        "returns": "address (0x0 if no holder)"
+      },
+      {
+        "contract": "DemoVault",
+        "signature": "seedOf(uint16)",
+        "selector": "0x98988f67",
+        "returns": "uint256 (wei sealed in Vault)"
+      }
+    ],
+    "readerScript": "read_tile.py",
+    "guide": "read-registry.md"
+  },
+  "mcpServer": {
+    "status": "built in this repository, not deployed",
+    "readOnly": true,
+    "network": "Base Sepolia",
+    "chainId": 84532,
+    "plannedPath": "https://breakawaymars.com/mcp",
+    "tools": [
+      "get_tile",
+      "find_tiles",
+      "get_auction",
+      "list_open_auctions",
+      "get_charter",
+      "explain_rules",
+      "get_protocol_status"
+    ],
+    "writes": "none",
+    "custody": "none",
+    "note": "Phase 1 reads public chain data only. It never prepares, signs, or sends a transaction."
+  },
+  "rules": {
+    "source": "Public demo pages, live chain constants, and this manifest. Rule text is not investment advice.",
+    "topics": ["overview", "bidding", "refunds", "release", "charters", "dissolution", "royalties", "audit", "token"],
+    "notAudited": true,
+    "protocolToken": false
+  }
 }

@@ -1,0 +1,31 @@
+{
+  "note": "Read-only view signatures used by the Breakaway MCP server. Not contract source.",
+  "chainId": 84532,
+  "views": [
+    { "contract": "TileRegistry", "signature": "getTileState(uint16)", "selector": "0x1315a953" },
+    { "contract": "TileRegistry", "signature": "isPentagon(uint16)", "selector": "0x885739b7" },
+    { "contract": "TileRegistry", "signature": "isHeritageCommons(uint16)", "selector": "0x147a702d" },
+    { "contract": "DemoClaim", "signature": "tileToToken(uint16)", "selector": "0xc78f74ef" },
+    { "contract": "DemoClaim", "signature": "ownerOfTile(uint16)", "selector": "0xe41f5a46" },
+    { "contract": "DemoClaim", "signature": "tokenURI(uint256)", "selector": "0xc87b56dd" },
+    { "contract": "DemoVault", "signature": "seedOf(uint16)", "selector": "0x98988f67" },
+    { "contract": "DemoAuction", "signature": "isAuctionActive(uint16)", "selector": "0xb1aab9a6" },
+    { "contract": "DemoAuction", "signature": "getAuction(uint16)", "selector": "0x79d9d32f" },
+    { "contract": "DemoAuction", "signature": "auctions(uint16)", "selector": "0x425a15f7" },
+    { "contract": "DemoAuction", "signature": "DEMO_RESERVE()", "selector": "0x70aa89e3" },
+    { "contract": "DemoAuction", "signature": "minIncrement()", "selector": "0x8afcb14d" },
+    { "contract": "DemoAuction", "signature": "minRaise(uint256)", "selector": "0x39f01797" },
+    { "contract": "DemoAuction", "signature": "AUCTION_DURATION()", "selector": "0xa271e525" },
+    { "contract": "DemoAuction", "signature": "ANTI_SNIPE_WINDOW()", "selector": "0xdebe3c1d" },
+    { "contract": "DemoAuction", "signature": "pauseEnds()", "selector": "0x575477c0" },
+    { "contract": "CharterRegistry", "signature": "getCharters(uint16)", "selector": "0x08b4fac4" },
+    { "contract": "CharterRegistry", "signature": "charters(uint256)", "selector": "0xd27211a6" },
+    { "contract": "CharterRegistry", "signature": "hasLiveCharter(uint16)", "selector": "0x1fbfd024" },
+    { "contract": "CharterRegistry", "signature": "activeCharterCount(uint16)", "selector": "0xff99a2e0" },
+    { "contract": "GovernanceRouter", "signature": "getAlignment(uint16)", "selector": "0x8af3e0bf" },
+    { "contract": "DemoGeometry", "signature": "getNeighbors(uint16)", "selector": "0x445de92d" },
+    { "contract": "DemoGeometry", "signature": "getDistance(uint16,uint16)", "selector": "0xc4f8c27e" },
+    { "contract": "DemoGeometry", "signature": "distancesSealed()", "selector": "0x992d02c3" },
+    { "contract": "DemoGeometry", "signature": "isSealed()", "selector": "0x631f9852" }
+  ]
+}
