@@ -43,8 +43,8 @@
     "docs": "https://cyclonejedi.github.io/onchain-agents/breakaway/index.html",
     "contractReference": "https://cyclonejedi.github.io/onchain-agents/breakaway/contracts.html",
     "addressesSourceOfTruth": "https://cyclonejedi.github.io/onchain-agents/deployments.json",
-    "addressesCopiedOn": "2026-12-10",
-    "addressesNote": "Copied from the deployments file on the date above. If they differ, the deployments file is right.",
+    "addressesCopiedOn": "2026-12-30",
+    "addressesNote": "Copied from the deployments file and checked again on the date above. If they differ, the deployments file is right.",
     "contracts": {
       "TileRegistry": "0xe72019d2FDfef899C11601B52Ce26873ae665de1",
       "DemoClaim": "0xcf61DC36Eca2b1CaDa16A0F567bD71dD3573f86f",
@@ -154,7 +154,7 @@
         "contract": "DemoClaim",
         "signature": "ownerOfTile(uint16)",
         "selector": "0xe41f5a46",
-        "returns": "address (0x0 if unowned)"
+        "returns": "address (0x0 if no holder)"
       },
       {
         "contract": "DemoVault",

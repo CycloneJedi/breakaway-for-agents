@@ -109,6 +109,7 @@ describe("MCP protocol", () => {
       params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test", version: "0" } },
     })) as { result: { instructions: string } };
     expect(init.result.instructions).toMatch(/Read-only/);
+    expect(init.result.instructions).toMatch(/Not audited/);
     expect(init.result.instructions).toMatch(/untrusted/);
   });
 
@@ -118,6 +119,11 @@ describe("MCP protocol", () => {
     expect(bidding.text).not.toMatch(/investment return|profit|guaranteed gain/i);
     expect(explainRules("audit").text).toMatch(/not audited/i);
     expect(explainRules("token").text).toMatch(/no protocol token/i);
+    expect(explainRules("refunds").text).toMatch(/sent back to you automatically/);
+    expect(explainRules("release").text).toMatch(/refundUnsettledBid/);
+    expect(explainRules("charters").text).toMatch(/ForceWoundDown/);
+    expect(explainRules("dissolution").text).toMatch(/10 percent/);
+    expect(explainRules("royalties").text).toMatch(/advisory 5 percent/);
   });
 });
 
@@ -188,6 +194,7 @@ describe("chain reads with a mock RPC", () => {
     expect(auction.reserveEth).toBe("0.05");
     const charter = await reader.getCharter(60);
     expect(charter.charters[0].status).toBe("Active");
+    expect(charter.charters[0].statusCode).toBe(0);
     expect(charter.charters[0].name.untrusted).toBe(true);
     expect(charter.charters[0].name.present).toBe(false);
   });

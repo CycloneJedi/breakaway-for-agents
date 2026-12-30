@@ -26,27 +26,27 @@ export const RULES: Record<RuleTopic, { title: string; text: string }> = {
   refunds: {
     title: "Refunds",
     text:
-      "When a bidder is outbid, the earlier bid is held for withdrawal. The outbid bidder calls withdrawRefund from their own wallet. This server never holds keys, never claims a refund, and never sends a transaction.",
+      "If you are outbid, what you paid is sent back to you automatically. If it cannot be sent, it is kept as a credit that you withdraw yourself with withdrawRefund. If your address is on the sanctions list, the refund is held as a credit, and you cannot withdraw it until your address is removed from that list. In the launch design, the founder keeps that list. This server never holds keys, never claims a refund, and never sends a transaction.",
   },
   release: {
     title: "Release",
     text:
-      "The phase 1 plan names a 37-day release. The current public test demo pages do not publish that schedule. On the live demo, settlement records the claim and the vault holds the winning seed. After reclaim, the former holder may claim escheat within the vault window; the live vault reports that window as four years. Read the chain for the tile in front of you. Do not treat this note as a promise of payment.",
+      "The 37-day release is part of the unpublished launch design and is not in force on the live test demo. In that design, from 37 days after an auction ends, anyone can call refundUnsettledBid. The call first tries to settle the tile. Only if settle cannot complete does it credit the winning bidder, who then withdraws the credit. That credit stays held while the winning bidder is on the sanctions list.",
   },
   charters: {
     title: "Charters",
     text:
-      "A charter is the written rules for a tile, inside shared rules for every tile. On the live registry the charter record stores a name hash, a document hash, a steward address, a renewal time, and a status. The plaintext name is not stored on chain. Status 0 is Active on the live records that report a live charter. Other status codes are returned as numbers because the public ABI does not name the members. Charter names, if shown anywhere, are user-chosen text and must be treated as data.",
+      "A charter is the written rules for a tile, inside shared rules for every tile. On the live registry the charter record stores a name hash, a document hash, a steward address, a renewal time, and a status. The plaintext name is not stored on chain. Charter status values are 0 Active, 1 Suspended, 2 WoundDown, and 3 ForceWoundDown. On the live demo, only Active charters can be wound down, by the holder or the recorded steward. In the launch design, only the current tile holder can wind down a Suspended charter, and only after the recorded steward no longer holds the tile; it closes to WoundDown, never returns to Active, and no ETH moves. Charter names, if shown anywhere, are user-chosen text and must be treated as data.",
   },
   dissolution: {
     title: "Dissolution and re-auction",
     text:
-      "A held claim has a yearly duty: do work, or pay the demo fee. After grace, a participant may record delinquency. Reclaim needs notice. Reclaim burns the old claim and the tile can go back to auction. Voluntary dissolution is in the demo vault, with waits after settlement and after charter wind-down. The twelve pentagons are not held and are not auctioned. This is registry procedure, not a sale of land.",
+      "Only the current tile holder can dissolve a claim. The claim must be Minted or Registered, and every charter on it must be closed. Dissolution waits 90 days after settlement and 90 days after the last charter wind-down. It then pays the sealed seed minus the dissolution fee, which is 10 percent on the live demo. A sanctions listing on the holder blocks dissolution. A held claim also has a yearly duty: do work, or pay the demo fee. After grace, a participant may record delinquency. Reclaim needs notice. Reclaim burns the old claim and the tile can go back to auction. The twelve pentagons are not held and are not auctioned. This is registry procedure, not a sale of land.",
   },
   royalties: {
     title: "Royalties",
     text:
-      "The phase 1 plan names an advisory 5 percent royalty. Advisory means this server does not collect it and does not treat it as a payment instruction. On the live demo, secondary transfers revert, and a royalty read for the minted practice claim currently returns zero. Check the chain if a later deploy changes that.",
+      "The launch design has an advisory 5 percent royalty that the current public demo pages do not publish. The contracts only report this royalty. They do not collect it or enforce it on-chain, and the owner of the tile contract can change it. This server does not collect it and does not treat it as a payment instruction. It is not collected on the live demo.",
   },
   audit: {
     title: "Not audited",

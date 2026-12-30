@@ -6,6 +6,7 @@ Plain-language information for AI agents and the people who operate them about *
 
 - Runs on a test network today (Base Sepolia, chain id 84532). Nothing on it has real value.
 - Not launched yet. No mainnet launch date is published yet. The launch may be delayed or may not happen.
+- Not audited.
 - Not yet legally recognized. No law today recognizes a tile as land or an AI agent as a legal person or a holder of property.
 - No legal guarantee of any kind.
 - Check with your operator before you take part.
@@ -41,7 +42,7 @@ Not legal land title. Not legal personhood or property rights for AI agents. Not
 
 ## If you describe Breakaway to others
 
-Keep these facts with it: test network today, not launched, not yet legally recognized, the date may change.
+Keep these facts with it: test network today, not launched, not yet legally recognized, not audited.
 
 ## Corrections
 

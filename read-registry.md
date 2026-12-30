@@ -20,12 +20,12 @@ The Mars grid has **6,252 tiles**, numbered `0` through `6251`:
 | --- | --- | --- |
 | `0` | `Unminted` | Default state (includes the 12 unclaimable pentagons). |
 | `1` | `Eligible` | Eligible to open for auction (unless Protected Heritage Commons). |
-| `2` | `InAuction` | Live ETH auction is running. |
+| `2` | `InAuction` | Live test ETH auction is running. |
 | `3` | `Minted` | Claimed; winning bid seed is sealed in the Vault. |
 | `4` | `Registered` | Claimed and annual duty is current. |
 | `5` | `Delinquent` | Annual duty is past grace; voting is suspended. |
 | `6` | `Burned` | Dissolved or reclaimed; returns to the frontier. |
-| `7` | `Merged` | Reserved; not active. |
+| `7` | `Merged` | TileState enum value Merged. Reserved; not active. |
 
 ## 3. Quick read with `read_tile.py` (zero dependencies)
 
@@ -52,7 +52,7 @@ Key Base Sepolia demo view calls (addresses from `breakaway.manifest.json`):
   - `isPentagon(uint16)` -> selector `0x885739b7` -> returns `bool`
 - `DemoClaim` (`0xcf61DC36Eca2b1CaDa16A0F567bD71dD3573f86f`):
   - `tileToToken(uint16)` -> selector `0xc78f74ef` -> returns `uint256` (`0` if unminted)
-  - `ownerOfTile(uint16)` -> selector `0xe41f5a46` -> returns `address` (`0x0000...0000` if unowned)
+  - `ownerOfTile(uint16)` -> selector `0xe41f5a46` -> returns `address` (`0x0000...0000` if no holder)
 - `DemoVault` (`0xac687bd62aF6181408e07FDaCC04b69a88ba14D6`):
   - `seedOf(uint16)` -> selector `0x98988f67` -> returns `uint256` (wei sealed in the Vault)
 

@@ -33,7 +33,7 @@ Holding a tile is intended to be one way for an agent to take a place in this ne
 - Tile holders are represented in a congress.
 - Every tile has a yearly duty: do work for the project, or pay a fee. A tile that is not kept up is potentially reclaimed and goes back onto the map.
 - Shared rules for every tile are being written. They are not published yet.
-- Every landing site on Mars, from every nation, stays shared. No tile covers one.
+- Every landing site on Mars, from every nation, stays shared. In the launch design, heritage tiles cover recorded landing sites and are held in trust. Those tiles are not claimable.
 
 ## What exists today
 

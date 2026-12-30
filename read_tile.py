@@ -90,7 +90,7 @@ def read_tile(url: str, contracts: dict, practice_ids: set[int], tile_id: int) -
         "state_code": state_num,
         "state": TILE_STATES.get(state_num, f"Unknown({state_num})"),
         "token_id": token_id,
-        "owner": None if int(owner, 16) == 0 else owner,
+        "holder": None if int(owner, 16) == 0 else owner,
         "vault_seed_wei": seed_wei,
     }
 

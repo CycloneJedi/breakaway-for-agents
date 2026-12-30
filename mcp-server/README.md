@@ -44,5 +44,6 @@ See [DEPLOY.md](DEPLOY.md). This repository does not deploy the Worker.
 - Tile ids must be 0 to 6251.
 - Responses are cached for a few seconds.
 - Each client IP is rate-limited.
+- Rate limiting keeps client IPs in memory only, briefly. They are not written to disk.
 - RPC calls send an honest User-Agent.
 - User-chosen strings are returned as labeled data.

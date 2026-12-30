@@ -68,7 +68,7 @@ export const TOOL_DEFS = [
   {
     name: "explain_rules",
     description:
-      "Return fixed plain-language rule text on bidding, refunds, release, charters, dissolution, royalties, the not-audited disclosure, and no protocol token.",
+      "Read-only. Not audited. Return fixed plain-language rule text on bidding, refunds, release, charters, dissolution, royalties, the not-audited disclosure, and no protocol token.",
     inputSchema: {
       type: "object",
       properties: { topic: { type: "string", description: "overview, bidding, refunds, release, charters, dissolution, royalties, audit, or token." } },

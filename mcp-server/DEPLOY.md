@@ -1,6 +1,6 @@
 # Deploy notes (do not run until the founder says so)
 
-This Worker is meant to sit at `https://breakawaymars.com/mcp`. Hosting on Cloudflare under that name is the approved plan. Deploy, DNS, and any paid plan still need a separate OK at deploy time.
+This Worker is meant to sit at `https://breakawaymars.com/mcp`. Hosting on Cloudflare under that name was approved by the founder on 2026-12-30. Deploy, DNS, and any paid plan still need a separate OK at deploy time.
 
 Expected running cost for phase 1 is about US$0 to US$5 a month. The free Workers tier covers early traffic. A paid Workers plan is the usual next step if traffic grows.
 

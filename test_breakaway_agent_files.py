@@ -97,7 +97,7 @@ def test_read_tile_live_base_sepolia():
     assert by_id[0]["is_pentagon"] is True and by_id[0]["state"] == "Unminted"
     assert by_id[12]["is_pentagon"] is False and by_id[12]["state"] == "Eligible"
     assert by_id[60]["is_pentagon"] is False and by_id[60]["state"] == "Registered"
-    assert by_id[60]["token_id"] == 1 and by_id[60]["owner"] is not None
+    assert by_id[60]["token_id"] == 1 and by_id[60]["holder"] is not None
 
 
 if __name__ == "__main__":

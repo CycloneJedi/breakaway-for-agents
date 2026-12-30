@@ -61,6 +61,7 @@ export async function handleRequest(req: Request, env: Env, injected?: RegistryR
         STATUS_NOTE,
         "POST JSON-RPC to /mcp.",
         "This server never prepares, signs, or sends transactions.",
+        "Rate limiting keeps client IPs in memory only, briefly.",
       ].join("\n"),
       { status: 200, headers: { "content-type": "text/plain; charset=utf-8", ...corsHeaders() } },
     );

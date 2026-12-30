@@ -24,6 +24,13 @@ export const TILE_STATES: Record<number, string> = {
   7: "Merged",
 };
 
+export const CHARTER_STATUSES: Record<number, string> = {
+  0: "Active",
+  1: "Suspended",
+  2: "WoundDown",
+  3: "ForceWoundDown",
+};
+
 export const PRACTICE_TILE_IDS = [
   12, 35, 36, 60, 358, 359, 360, 383, 407, 683, 684, 707, 731, 1007, 1008, 1031,
   1055, 1331, 1355, 1631, 1632, 1655, 1679, 1955,
